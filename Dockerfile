@@ -1,12 +1,18 @@
 FROM python:3.12-slim
 
+LABEL org.opencontainers.image.source="https://github.com/theoaklabs/jirapipe" \
+      org.opencontainers.image.url="https://www.theoaklabs.com/jirapipe" \
+      org.opencontainers.image.vendor="Oak Labs LLC" \
+      org.opencontainers.image.description="Zero-egress Customer-VPC Docker runner syncing Jira & JSM Cloud into Postgres, Parquet, and BigQuery." \
+      org.opencontainers.image.licenses="LicenseRef-OakLabs-Source-Available"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 
 RUN pip install --no-cache-dir ".[bigquery]" \

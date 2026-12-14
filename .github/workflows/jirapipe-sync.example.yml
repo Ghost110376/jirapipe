@@ -18,7 +18,7 @@ jobs:
             -e JIRA_API_TOKEN="${{ secrets.JIRA_API_TOKEN }}" \
             -e POSTGRES_DSN="${{ secrets.POSTGRES_DSN }}" \
             -e JIRAPIPE_LICENSE_KEY="${{ secrets.JIRAPIPE_LICENSE_KEY }}" \
-            ghcr.io/oaklabs/jirapipe:v1 sync \
+            ghcr.io/theoaklabs/jirapipe:v1 sync \
               --projects "ENG,SUP" \
               --dest postgres \
               --include-jsm-slas

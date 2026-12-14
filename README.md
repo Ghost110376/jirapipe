@@ -34,7 +34,7 @@ docker run --rm \
   -e JIRA_SITE_URL="https://your-org.atlassian.net" \
   -e JIRA_EMAIL="bot@your-org.com" \
   -e JIRA_API_TOKEN="your-api-token" \
-  ghcr.io/oaklabs/jirapipe:v1 audit --projects "ENG,SUP"
+  ghcr.io/theoaklabs/jirapipe:v1 audit --projects "ENG,SUP"
 ```
 
 ### 2. Sync to DuckDB-Ready Parquet
@@ -45,7 +45,7 @@ docker run --rm -v "$PWD/out:/data/out" \
   -e JIRA_EMAIL="bot@your-org.com" \
   -e JIRA_API_TOKEN="your-api-token" \
   -e JIRAPIPE_LICENSE_KEY="JP1...." \
-  ghcr.io/oaklabs/jirapipe:v1 sync \
+  ghcr.io/theoaklabs/jirapipe:v1 sync \
     --projects "ENG" \
     --dest parquet \
     --output-dir /data/out
@@ -66,7 +66,7 @@ docker run --rm \
   -e JIRA_API_TOKEN="your-api-token" \
   -e POSTGRES_DSN="postgresql://user:pass@db.internal:5432/analytics" \
   -e JIRAPIPE_LICENSE_KEY="JP1...." \
-  ghcr.io/oaklabs/jirapipe:v1 sync \
+  ghcr.io/theoaklabs/jirapipe:v1 sync \
     --projects "ENG,SUP" \
     --dest postgres \
     --include-jsm-slas
@@ -84,7 +84,7 @@ docker run --rm \
   -e BQ_PROJECT="my-gcp-project" \
   -e BQ_DATASET="jirapipe" \
   -e JIRAPIPE_LICENSE_KEY="JP1...." \
-  ghcr.io/oaklabs/jirapipe:v1 sync --dest bigquery --include-jsm-slas
+  ghcr.io/theoaklabs/jirapipe:v1 sync --dest bigquery --include-jsm-slas
 ```
 
 ### 5. GitHub Actions Scheduled Runner
@@ -100,4 +100,10 @@ Copy [jirapipe-sync.example.yml](.github/workflows/jirapipe-sync.example.yml) in
 | **Team** | `$119/mo` | `250,000` issues | Full `issue_field_history` reconstruction, `customfield_*` auto-DDL, JSM SLAs |
 | **Scale** | `$249/mo` | Unlimited | Multi-project / unlimited scale + priority support |
 
-Support & licensing: [support@theoaklabs.com](mailto:support@theoaklabs.com)
+## License
+
+JiraPipe is source-available under the [Oak Labs LLC Source-Available License](LICENSE). Anyone may clone, inspect, and audit the source code and run Free Mode (`jirapipe audit` and basic sync up to 1,000 issues) for free. Paid tiers require a signed offline Ed25519 license key from Oak Labs LLC; bypassing license checks or hosting JiraPipe as a competing service is prohibited.
+
+Docs & Pricing: [https://www.theoaklabs.com/jirapipe](https://www.theoaklabs.com/jirapipe)
+Repository: [https://github.com/theoaklabs/jirapipe](https://github.com/theoaklabs/jirapipe)
+Support & Licensing: [support@theoaklabs.com](mailto:support@theoaklabs.com)

@@ -7,6 +7,7 @@ name = "jirapipe"
 version = "1.0.0"
 description = "Customer-VPC Docker and GitHub Action runner syncing Jira & JSM Cloud into Postgres, Parquet, and BigQuery."
 readme = "README.md"
+license = { text = "Oak Labs LLC Source-Available License (see LICENSE)" }
 requires-python = ">=3.11"
 authors = [
   { name = "Oak Labs LLC", email = "support@theoaklabs.com" }
@@ -30,6 +31,12 @@ dev = [
 
 [project.scripts]
 jirapipe = "jirapipe.cli:main"
+
+[project.urls]
+Homepage = "https://www.theoaklabs.com/jirapipe"
+Documentation = "https://www.theoaklabs.com/jirapipe"
+Repository = "https://github.com/theoaklabs/jirapipe"
+"Container Image" = "https://ghcr.io/theoaklabs/jirapipe"
 
 [tool.setuptools.packages.find]
 where = ["src"]
