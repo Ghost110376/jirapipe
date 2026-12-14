@@ -1,0 +1,14 @@
+.venv/
+.git/
+.github/
+tests/
+scripts/
+out/
+*.pem
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+*.parquet
+_jirapipe_state.json

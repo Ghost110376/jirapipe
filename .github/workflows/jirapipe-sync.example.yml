@@ -1,0 +1,24 @@
+name: JiraPipe Incremental Sync
+
+on:
+  schedule:
+    # Run every hour inside your GitHub Actions runner (zero external data egress).
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run JiraPipe Docker Sync
+        run: |
+          docker run --rm \
+            -e JIRA_SITE_URL="${{ secrets.JIRA_SITE_URL }}" \
+            -e JIRA_EMAIL="${{ secrets.JIRA_EMAIL }}" \
+            -e JIRA_API_TOKEN="${{ secrets.JIRA_API_TOKEN }}" \
+            -e POSTGRES_DSN="${{ secrets.POSTGRES_DSN }}" \
+            -e JIRAPIPE_LICENSE_KEY="${{ secrets.JIRAPIPE_LICENSE_KEY }}" \
+            ghcr.io/oaklabs/jirapipe:v1 sync \
+              --projects "ENG,SUP" \
+              --dest postgres \
+              --include-jsm-slas
