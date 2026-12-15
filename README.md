@@ -89,7 +89,7 @@ docker run --rm \
 
 ### 5. GitHub Actions Scheduled Runner
 
-Copy [jirapipe-sync.example.yml](.github/workflows/jirapipe-sync.example.yml) into your repository's `.github/workflows/` and configure repository secrets.
+Copy [examples/github-actions/jirapipe-sync.yml](examples/github-actions/jirapipe-sync.yml) into your repository as `.github/workflows/jirapipe-sync.yml` and configure repository secrets.
 
 ## Offline Ed25519 Licensing Tiers
 
