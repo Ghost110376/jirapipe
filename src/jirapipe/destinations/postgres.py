@@ -11,6 +11,18 @@ from psycopg import sql
 from jirapipe.transform import CUSTOMFIELD_COL_RE, SyncBatch
 
 ALLOWED_SQL_TYPES = {"TEXT", "DOUBLE PRECISION", "BOOLEAN", "TIMESTAMPTZ", "DATE", "JSONB"}
+NARROWER_PG_TYPES = {
+    "DOUBLE PRECISION",
+    "REAL",
+    "INTEGER",
+    "BIGINT",
+    "NUMERIC",
+    "BOOLEAN",
+    "DATE",
+    "TIMESTAMPTZ",
+    "TIMESTAMP WITH TIME ZONE",
+    "TIMESTAMP WITHOUT TIME ZONE",
+}
 
 BASE_ISSUE_COLUMNS: list[tuple[str, str]] = [
     ("issue_id", "TEXT PRIMARY KEY"),
@@ -228,6 +240,15 @@ class PostgresDestination:
                             sql.Identifier(self.schema),
                             sql.Identifier(col_name),
                             sql.SQL(sql_type),
+                        )
+                    )
+                    added.append(col_name)
+                elif sql_type == "TEXT" and existing[col_name] in NARROWER_PG_TYPES:
+                    cur.execute(
+                        sql.SQL("ALTER TABLE {}.issues ALTER COLUMN {} TYPE TEXT USING {}::TEXT").format(
+                            sql.Identifier(self.schema),
+                            sql.Identifier(col_name),
+                            sql.Identifier(col_name),
                         )
                     )
                     added.append(col_name)

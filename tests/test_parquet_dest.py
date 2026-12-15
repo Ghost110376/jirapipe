@@ -1,3 +1,5 @@
+import os
+import stat
 from datetime import datetime, timezone
 
 import pyarrow.parquet as pq
@@ -66,3 +68,8 @@ def test_parquet_idempotent_upsert_and_schema_evolution(tmp_path):
     wm = datetime(2026, 12, 3, 0, 0, tzinfo=timezone.utc)
     dest.save_watermark("site::ENG", wm, 1)
     assert dest.get_watermark("site::ENG") == wm
+
+    parquet_mode = stat.S_IMODE(os.stat(tmp_path / "issues" / "part-00000.parquet").st_mode)
+    state_mode = stat.S_IMODE(os.stat(tmp_path / "_jirapipe_state.json").st_mode)
+    assert parquet_mode == 0o644
+    assert state_mode == 0o644

@@ -59,6 +59,7 @@ class ParquetDestination:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(content)
+            os.chmod(tmp_name, 0o644)
             os.replace(tmp_name, target)
         except Exception:
             if os.path.exists(tmp_name):
@@ -111,6 +112,7 @@ class ParquetDestination:
         os.close(fd)
         try:
             pq.write_table(new_table, tmp_name, compression="snappy")
+            os.chmod(tmp_name, 0o644)
             os.replace(tmp_name, path)
         except Exception:
             if os.path.exists(tmp_name):

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 CUSTOMFIELD_COL_RE = re.compile(r"^customfield_[0-9]+$")
@@ -215,7 +215,7 @@ def reconstruct_field_history(
     for field_id, first in earliest_by_field.items():
         from_val = first["from_value"]
         from_str = first["from_string"]
-        if from_val is None and from_str is None:
+        if (from_val is None or from_val == "") and (from_str is None or from_str == ""):
             continue
         synthesized.append(
             {
@@ -241,7 +241,7 @@ def reconstruct_field_history(
         if core_field in earliest_by_field:
             continue
         cur_val, cur_str = _current_core_field_pair(fields, core_field)
-        if cur_val is None and cur_str is None:
+        if (cur_val is None or cur_val == "") and (cur_str is None or cur_str == ""):
             continue
         synthesized.append(
             {
@@ -360,21 +360,46 @@ def transform_issue_batch(
                 meta = meta_by_id.get(fid) or {}
                 schema_type = (meta.get("schema") or {}).get("type")
                 sql_type = infer_sql_type(schema_type, norm_val)
-                # Store normalized column value (coerce numbers if schema says double, else str/bool)
+                # Normalize scalar column value to match inferred SQL type; fall back to TEXT on mismatch.
                 if sql_type == "DOUBLE PRECISION" and isinstance(norm_val, (int, float)) and not isinstance(norm_val, bool):
                     dynamic_cols[fid] = float(norm_val)
                 elif sql_type == "BOOLEAN" and isinstance(norm_val, bool):
                     dynamic_cols[fid] = norm_val
-                else:
-                    dynamic_cols[fid] = str(norm_val) if not isinstance(norm_val, str) else norm_val
-                    if sql_type in {"DOUBLE PRECISION", "BOOLEAN"} and not isinstance(norm_val, (int, float, bool)):
+                elif sql_type == "TIMESTAMPTZ":
+                    parsed_dt: datetime | None = None
+                    if isinstance(norm_val, str):
+                        try:
+                            parsed_dt = parse_jira_timestamp(norm_val)
+                        except ValueError:
+                            parsed_dt = None
+                    if parsed_dt is not None:
+                        dynamic_cols[fid] = parsed_dt
+                    else:
                         sql_type = "TEXT"
+                        dynamic_cols[fid] = str(norm_val)
+                elif sql_type == "DATE":
+                    valid_date = False
+                    if isinstance(norm_val, str):
+                        try:
+                            date.fromisoformat(norm_val.strip())
+                            valid_date = True
+                        except ValueError:
+                            valid_date = False
+                    if valid_date:
+                        dynamic_cols[fid] = norm_val.strip()
+                    else:
+                        sql_type = "TEXT"
+                        dynamic_cols[fid] = str(norm_val)
+                else:
+                    sql_type = "TEXT"
+                    dynamic_cols[fid] = str(norm_val) if not isinstance(norm_val, str) else norm_val
                 prev_type = batch.customfield_types.get(fid)
                 if prev_type is None or prev_type == sql_type:
                     batch.customfield_types[fid] = sql_type
                 else:
                     batch.customfield_types[fid] = "TEXT"
-                    dynamic_cols[fid] = str(dynamic_cols[fid])
+                    val = dynamic_cols[fid]
+                    dynamic_cols[fid] = val.isoformat() if isinstance(val, datetime) else str(val)
 
         issue_row: dict[str, Any] = {
             "issue_id": issue_id,
@@ -459,6 +484,15 @@ def transform_issue_batch(
                             "synced_at": now,
                         }
                     )
+
+    # Ensure any customfield_* that fell back to TEXT mid-batch is coerced uniformly across earlier rows.
+    text_customfields = [fid for fid, t in batch.customfield_types.items() if t == "TEXT"]
+    if text_customfields:
+        for row in batch.issues:
+            for fid in text_customfields:
+                if fid in row and row[fid] is not None and not isinstance(row[fid], str):
+                    val = row[fid]
+                    row[fid] = val.isoformat() if isinstance(val, datetime) else str(val)
 
     batch.sprints = list(seen_sprints.values())
     return batch

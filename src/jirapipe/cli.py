@@ -159,7 +159,7 @@ def sync(
 
 @main.command("license-info")
 @click.option("--license-key", envvar="JIRAPIPE_LICENSE_KEY", default=None, help="License key to inspect")
-@click.option("--site-url", default=None, help="Optional Jira site URL to validate binding")
+@click.option("--site-url", envvar="JIRA_SITE_URL", default=None, help="Optional Jira site URL to validate binding")
 def license_info(license_key: str | None, site_url: str | None) -> None:
     """Verify and inspect an offline JiraPipe Ed25519 license key."""
     try:

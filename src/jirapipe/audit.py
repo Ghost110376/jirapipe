@@ -28,6 +28,8 @@ class AuditReport:
 
 def estimate_alpha_serve_yearly_usd(user_count: int) -> int:
     """Estimate Alpha Serve BigQuery/SQL Connector for Jira Cloud annual tier."""
+    if user_count <= 10:
+        return 0
     if user_count <= 50:
         return 1440
     if user_count <= 100:
@@ -37,6 +39,15 @@ def estimate_alpha_serve_yearly_usd(user_count: int) -> int:
     if user_count <= 500:
         return 7800
     return 10800
+
+
+def estimate_fivetran_monthly_usd(estimated_mar: int) -> float:
+    """Estimate Fivetran monthly spend (Free Plan covers up to 500,000 MAR/mo at $0)."""
+    if estimated_mar <= 500_000:
+        return 0.0
+    if estimated_mar <= 5_000_000:
+        return round(estimated_mar * 0.0005, 2)
+    return round(2500.0 + (estimated_mar - 5_000_000) * 0.00035, 2)
 
 
 def recommend_jirapipe_tier(issue_count_30d: int) -> tuple[str, int]:
@@ -83,9 +94,7 @@ def run_audit(
 
     # Conservative Fivetran-style MAR: active issues + expanded field-history rows + worklogs.
     estimated_mar = issues_count + changelog_items + worklogs_count
-    # Standard Fivetran connector baseline (~$500/1M MAR -> $0.0005/MAR, $120 floor when active).
-    raw_fivetran = round(estimated_mar * 0.0005, 2)
-    estimated_fivetran_usd = max(120.0, raw_fivetran) if estimated_mar > 0 else 0.0
+    estimated_fivetran_usd = estimate_fivetran_monthly_usd(estimated_mar)
 
     alpha_yearly = estimate_alpha_serve_yearly_usd(active_users)
     rec_tier, rec_usd = recommend_jirapipe_tier(issues_count)
@@ -111,6 +120,27 @@ def format_audit_report(report: AuditReport, as_json: bool = False) -> str:
     if as_json:
         return json.dumps(asdict(report), indent=2)
     scope = ", ".join(report.projects) if report.projects else "All Accessible Projects"
+    if report.estimated_monthly_mar <= 500_000:
+        fivetran_line = "  Est. Fivetran MAR Spend:  $0/mo (Fivetran Free Plan up to 500K MAR)"
+    else:
+        fivetran_line = (
+            f"  Est. Fivetran MAR Spend:  ~${report.estimated_fivetran_monthly_usd:,.2f}/mo "
+            "(est., scales per changelog update above 500K MAR)"
+        )
+
+    if report.active_users_estimate <= 10:
+        alphaserve_line = "  Est. Alpha Serve Spend:   $0/yr (free on Atlassian Marketplace for 1-10 Jira users)"
+    elif report.active_users_estimate > 500:
+        alphaserve_line = (
+            f"  Est. Alpha Serve Spend:   ~${report.estimated_alphaserve_yearly_usd:,}+/yr "
+            f"(${report.estimated_alphaserve_yearly_usd / 12:,.0f}+/mo by Jira seat tier)"
+        )
+    else:
+        alphaserve_line = (
+            f"  Est. Alpha Serve Spend:   ~${report.estimated_alphaserve_yearly_usd:,}/yr "
+            f"(${report.estimated_alphaserve_yearly_usd / 12:,.0f}/mo by Jira seat tier)"
+        )
+
     lines = [
         "JiraPipe Local Audit (30-Day Activity & Cost Estimate)",
         f"  Site:                     {report.site_url}",
@@ -124,8 +154,8 @@ def format_audit_report(report: AuditReport, as_json: bool = False) -> str:
         "",
         "Cost Comparison (Zero-Egress Customer-VPC vs. Hosted Connectors):",
         f"  Est. Monthly Active Rows: {report.estimated_monthly_mar:,} MAR",
-        f"  Est. Fivetran MAR Spend:  ~${report.estimated_fivetran_monthly_usd:,.2f}/mo (scales per changelog update)",
-        f"  Est. Alpha Serve Spend:   ~${report.estimated_alphaserve_yearly_usd:,}/yr (${report.estimated_alphaserve_yearly_usd / 12:,.0f}/mo by Jira seat tier)",
+        fivetran_line,
+        alphaserve_line,
         f"  JiraPipe Flat VPC Runner: ${report.recommended_jirapipe_monthly_usd}/mo ({report.recommended_jirapipe_tier} tier, $0/MAR, unlimited seats)",
     ]
     return "\n".join(lines)

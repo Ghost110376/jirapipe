@@ -1,9 +1,10 @@
 from types import SimpleNamespace
 
+import pytest
 from google.cloud import bigquery
 
 from jirapipe.destinations.bigquery import BQ_TABLE_SCHEMAS, BigQueryDestination
-from jirapipe.transform import transform_issue_batch
+from jirapipe.transform import SyncBatch, transform_issue_batch
 
 
 class FakeBQClient:
@@ -82,3 +83,36 @@ def test_bigquery_schema_evolution_and_merge_upsert():
 
     assert any("MERGE `my-gcp.jirapipe.issues`" in q for q in fake.queries)
     assert any(not tid.endswith("issues") and "__stg_" in tid for tid, _ in fake.loaded)
+
+
+def test_bigquery_rejects_invalid_identifiers():
+    fake = FakeBQClient()
+    for bad_project in ["", "proj; DROP TABLE x", "proj/slash", "proj`tick`"]:
+        with pytest.raises(ValueError, match="Invalid BigQuery project_id"):
+            BigQueryDestination(project_id=bad_project, dataset_id="jirapipe", client=fake)  # type: ignore[arg-type]
+
+    for bad_dataset in ["", "bad-dash", "ds; SELECT 1", "ds.dot"]:
+        with pytest.raises(ValueError, match="Invalid BigQuery dataset_id"):
+            BigQueryDestination(project_id="my-gcp:proj.1", dataset_id=bad_dataset, client=fake)  # type: ignore[arg-type]
+
+
+def test_bigquery_merge_deduplicates_duplicate_pks():
+    fake = FakeBQClient()
+    dest = BigQueryDestination(project_id="my-gcp", dataset_id="jirapipe", client=fake)  # type: ignore[arg-type]
+
+    batch = SyncBatch(
+        issues=[
+            {"issue_id": "55", "issue_key": "ENG-55", "project_key": "ENG", "summary": "First"},
+            {"issue_id": "55", "issue_key": "ENG-55", "project_key": "ENG", "summary": "Latest"},
+            {"issue_id": "56", "issue_key": "ENG-56", "project_key": "ENG", "summary": "Unique"},
+        ]
+    )
+
+    counts = dest.write_batch(batch)
+    assert counts["issues"] == 2
+    issues_loads = [rows for tid, rows in fake.loaded if ".issues__stg_" in tid]
+    assert len(issues_loads) == 1
+    assert [(r["issue_id"], r["summary"]) for r in issues_loads[0]] == [
+        ("55", "Latest"),
+        ("56", "Unique"),
+    ]

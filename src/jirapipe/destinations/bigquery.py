@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -9,6 +10,9 @@ from typing import Any
 from google.cloud import bigquery
 
 from jirapipe.transform import CUSTOMFIELD_COL_RE, SyncBatch, parse_jira_timestamp
+
+BQ_PROJECT_RE = re.compile(r"^[A-Za-z0-9._:-]+$")
+BQ_DATASET_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 SQL_TO_BQ_TYPE: dict[str, str] = {
     "TEXT": "STRING",
@@ -159,6 +163,10 @@ class BigQueryDestination:
         location: str = "US",
         client: bigquery.Client | None = None,
     ) -> None:
+        if not BQ_PROJECT_RE.match(project_id):
+            raise ValueError(f"Invalid BigQuery project_id '{project_id}'.")
+        if not BQ_DATASET_RE.match(dataset_id):
+            raise ValueError(f"Invalid BigQuery dataset_id '{dataset_id}'.")
         self.project_id = project_id
         self.dataset_id = dataset_id
         self.location = location
@@ -239,12 +247,22 @@ class BigQueryDestination:
     ) -> int:
         if not rows:
             return 0
+        deduped_by_pk: dict[str, dict[str, Any]] = {}
+        passthrough: list[dict[str, Any]] = []
+        for row in rows:
+            key = row.get(pk)
+            if key is None or key == "":
+                passthrough.append(row)
+            else:
+                deduped_by_pk[str(key)] = row
+        deduped_rows = list(deduped_by_pk.values()) + passthrough
+
         target_id = self._table_id(table_name)
         staging_id = f"{target_id}__stg_{uuid.uuid4().hex[:10]}"
         staging_tbl = bigquery.Table(staging_id, schema=schema_fields)
         self.client.create_table(staging_tbl, exists_ok=True)
         try:
-            payload = [_serialize_bq_row(r, schema_fields) for r in rows]
+            payload = [_serialize_bq_row(r, schema_fields) for r in deduped_rows]
             job_cfg = bigquery.LoadJobConfig(schema=schema_fields)
             self.client.load_table_from_json(payload, staging_id, job_config=job_cfg).result()
 
@@ -261,7 +279,7 @@ class BigQueryDestination:
             self.client.query(merge_sql).result()
         finally:
             self.client.delete_table(staging_id, not_found_ok=True)
-        return len(rows)
+        return len(deduped_rows)
 
     def write_batch(self, batch: SyncBatch) -> dict[str, int]:
         counts: dict[str, int] = {}

@@ -52,7 +52,17 @@ class JiraClient:
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         for attempt in range(self.max_retries + 1):
-            resp = self._client.request(method, path, **kwargs)
+            try:
+                resp = self._client.request(method, path, **kwargs)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                if attempt >= self.max_retries:
+                    raise JiraApiError(
+                        f"Jira API {method} {path} failed after {self.max_retries + 1} attempts "
+                        f"({type(exc).__name__}: {exc})"
+                    ) from exc
+                delay = self._compute_backoff(None, attempt)
+                self._sleep(delay)
+                continue
             if resp.status_code == 429 or 500 <= resp.status_code < 600:
                 if attempt >= self.max_retries:
                     raise JiraApiError(
@@ -66,15 +76,16 @@ class JiraClient:
         raise JiraApiError(f"Jira API {method} {path} exhausted retries.")
 
     @staticmethod
-    def _compute_backoff(resp: httpx.Response, attempt: int) -> float:
-        retry_after = resp.headers.get("Retry-After")
-        if retry_after:
-            try:
-                parsed = float(retry_after)
-                if parsed > 0:
-                    return parsed
-            except ValueError:
-                pass
+    def _compute_backoff(resp: httpx.Response | None, attempt: int) -> float:
+        if resp is not None:
+            retry_after = resp.headers.get("Retry-After")
+            if retry_after:
+                try:
+                    parsed = float(retry_after)
+                    if parsed > 0:
+                        return parsed
+                except ValueError:
+                    pass
         base = min(60.0, 2.0**attempt)
         jitter = random.uniform(0.0, 0.5)
         return base + jitter
@@ -204,7 +215,7 @@ class JiraClient:
                 f"/rest/servicedeskapi/request/{issue_key}/sla",
                 params={"start": start, "limit": limit},
             )
-            if resp.status_code in (403, 404):
+            if resp.status_code in (400, 403, 404):
                 return []
             if resp.status_code >= 400:
                 raise JiraApiError(
@@ -218,14 +229,31 @@ class JiraClient:
             start += len(values)
         return all_slas
 
-    def get_active_user_count_estimate(self) -> int:
-        """Estimate active licensed Jira user count for Alpha Serve seat comparisons."""
-        resp = self._request("GET", "/rest/api/3/users/search", params={"startAt": 0, "maxResults": 100})
-        if resp.status_code in (401, 403):
-            return 0
-        if resp.status_code >= 400:
-            return 0
-        users = resp.json()
-        if not isinstance(users, list):
-            return 0
-        return sum(1 for u in users if u.get("accountType") == "atlassian" and u.get("active", True))
+    def get_active_user_count_estimate(self, max_users: int = 2000) -> int:
+        """Estimate active licensed Jira user count via paginated /users/search."""
+        active_count = 0
+        start_at = 0
+        page_size = 100
+        max_pages = 50
+
+        for _ in range(max_pages):
+            resp = self._request(
+                "GET",
+                "/rest/api/3/users/search",
+                params={"startAt": start_at, "maxResults": page_size},
+            )
+            if resp.status_code in (401, 403) or resp.status_code >= 400:
+                return active_count
+            users = resp.json()
+            if not isinstance(users, list) or not users:
+                break
+            active_count += sum(
+                1 for u in users if u.get("accountType") == "atlassian" and u.get("active", True)
+            )
+            if active_count >= max_users:
+                return max_users
+            if len(users) < page_size:
+                break
+            start_at += len(users)
+
+        return active_count

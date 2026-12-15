@@ -97,3 +97,63 @@ def test_postgres_evolve_ddl_and_idempotent_upsert(monkeypatch):
 
     upsert_stmts = [val[0] for op, val in executed if op == "executemany" and "ON CONFLICT" in val[0]]
     assert any('"customfield_10099"' in s for s in upsert_stmts)
+
+
+def test_postgres_widens_narrower_customfield_columns_to_text(monkeypatch):
+    executed: list[str] = []
+
+    class FakeCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, stmt, params=None):
+            rendered = stmt.as_string(None) if hasattr(stmt, "as_string") else str(stmt)
+            executed.append(rendered)
+
+        def fetchall(self):
+            return []
+
+        def fetchone(self):
+            return None
+
+    class FakeConn:
+        def cursor(self):
+            return FakeCursor()
+
+        def commit(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("jirapipe.destinations.postgres.psycopg.connect", lambda dsn: FakeConn())
+    dest = PostgresDestination("postgresql://localhost/test")
+    dest.get_existing_columns = lambda _table: {  # type: ignore[method-assign]
+        "issue_id": "TEXT",
+        "customfield_10099": "DOUBLE PRECISION",
+        "customfield_10100": "BOOLEAN",
+        "customfield_10101": "DATE",
+        "customfield_10102": "TIMESTAMP WITH TIME ZONE",
+    }
+
+    changed = dest.evolve_customfield_columns(
+        {
+            "customfield_10099": "TEXT",
+            "customfield_10100": "TEXT",
+            "customfield_10101": "TEXT",
+            "customfield_10102": "TEXT",
+        }
+    )
+    assert changed == [
+        "customfield_10099",
+        "customfield_10100",
+        "customfield_10101",
+        "customfield_10102",
+    ]
+    alter_stmts = [s for s in executed if "ALTER COLUMN" in s and "TYPE TEXT USING" in s]
+    assert len(alter_stmts) == 4
+    assert any('"customfield_10099" TYPE TEXT USING "customfield_10099"::TEXT' in s for s in alter_stmts)
+    assert any('"customfield_10102" TYPE TEXT USING "customfield_10102"::TEXT' in s for s in alter_stmts)

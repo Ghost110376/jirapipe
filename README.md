@@ -40,7 +40,7 @@ docker run --rm \
 ### 2. Sync to DuckDB-Ready Parquet
 
 ```bash
-docker run --rm -v "$PWD/out:/data/out" \
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/out:/data/out" \
   -e JIRA_SITE_URL="https://your-org.atlassian.net" \
   -e JIRA_EMAIL="bot@your-org.com" \
   -e JIRA_API_TOKEN="your-api-token" \
@@ -95,14 +95,14 @@ Copy [examples/github-actions/jirapipe-sync.yml](examples/github-actions/jirapip
 
 | Tier | Price | Issue Limit | Included Capabilities |
 |---|---|---|---|
-| **Free** | `$0` | `1,000` issues | `jirapipe audit`, basic `issues` / `sprints` / `worklogs` sync |
+| **Free** | `$0` | `1,000` issues | `jirapipe audit`, sync of `issues`, `sprints`, `worklogs`, and `custom_fields` |
 | **Starter** | `$49/mo` | `50,000` issues | Basic sync, unlimited Jira seats, all 3 destinations |
 | **Team** | `$119/mo` | `250,000` issues | Full `issue_field_history` reconstruction, `customfield_*` auto-DDL, JSM SLAs |
-| **Scale** | `$249/mo` | Unlimited | Multi-project / unlimited scale + priority support |
+| **Scale** | `$249/mo` | Unlimited | Unlimited issues & multi-site + priority support |
 
 ## License
 
-JiraPipe is source-available under the [Oak Labs LLC Source-Available License](LICENSE). Anyone may clone, inspect, and audit the source code and run Free Mode (`jirapipe audit` and basic sync up to 1,000 issues) for free. Paid tiers require a signed offline Ed25519 license key from Oak Labs LLC; bypassing license checks or hosting JiraPipe as a competing service is prohibited.
+JiraPipe is source-available under the [Oak Labs LLC Source-Available License](LICENSE). Anyone may clone, inspect, and audit the source code and run Free Mode (`jirapipe audit` and sync of `issues`, `sprints`, `worklogs`, and `custom_fields` up to 1,000 issues) for free. Paid tiers require a signed offline Ed25519 license key from Oak Labs LLC; bypassing license checks or hosting JiraPipe as a competing service is prohibited.
 
 Docs & Pricing: [https://www.theoaklabs.com/jirapipe](https://www.theoaklabs.com/jirapipe)
 Repository: [https://github.com/theoaklabs/jirapipe](https://github.com/theoaklabs/jirapipe)

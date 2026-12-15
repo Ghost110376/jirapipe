@@ -132,7 +132,7 @@ def run_sync(
         flush(buffer)
         buffer.clear()
 
-    if max_updated is not None and issues_fetched > 0:
+    if max_updated is not None and issues_fetched > 0 and not truncated:
         destination.save_watermark(source_key, max_updated, issues_fetched)
 
     return SyncResult(
@@ -141,5 +141,5 @@ def run_sync(
         issues_fetched=issues_fetched,
         truncated_by_tier_limit=truncated,
         counts=total_counts,
-        watermark_utc=max_updated,
+        watermark_utc=watermark if truncated else max_updated,
     )
