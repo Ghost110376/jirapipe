@@ -1,5 +1,5 @@
 name: "JiraPipe - Jira & JSM Cloud Sync"
-description: "Zero-egress runner syncing Jira & JSM Cloud (with initial field history & SLAs) to Postgres, S3/Parquet, BigQuery, or Snowflake."
+description: "Zero-egress sync from Jira & JSM Cloud (history + SLAs) to Postgres, S3/Parquet, BigQuery, or Snowflake."
 author: "Oak Labs LLC"
 
 branding:

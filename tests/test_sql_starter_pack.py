@@ -31,3 +31,6 @@ def test_github_marketplace_action_yml_valid_structure():
     assert 'using: "composite"' in content
     assert "ghcr.io/theoaklabs/jirapipe:v1" in content
     assert "--log-http-hosts" in content
+    desc_line = next(line for line in content.splitlines() if line.startswith("description:"))
+    desc = desc_line.split(":", 1)[1].strip().strip('"').strip("'")
+    assert 0 < len(desc) < 125
