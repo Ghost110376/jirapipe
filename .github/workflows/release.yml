@@ -3,7 +3,7 @@ name: Release Signed Container & Attestations
 on:
   push:
     tags:
-      - "v*"
+      - "v*.*.*"
 
 permissions:
   contents: read
@@ -33,7 +33,6 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern=v{{major}}
-            type=raw,value=latest
 
       - name: Build and push container image
         id: push
@@ -49,7 +48,7 @@ jobs:
 
       - name: Sign container digest with Cosign
         env:
-          IMAGE_DIGEST: ${{ steps.meta.outputs.images }}@${{ steps.push.outputs.digest }}
+          IMAGE_DIGEST: ghcr.io/${{ github.repository_owner }}/jirapipe@${{ steps.push.outputs.digest }}
         run: cosign sign --yes "${IMAGE_DIGEST}"
 
       - name: Generate CycloneDX SBOM
