@@ -57,10 +57,10 @@ def test_audit_cli_estimates_mar_and_costs():
         assert data["changelog_field_items_30d"] == 2
         assert data["worklogs_30d"] == 1
         assert data["estimated_monthly_mar"] == 4
-        assert data["estimated_fivetran_monthly_usd"] == 0.0
-        assert data["estimated_alphaserve_yearly_usd"] == 1440
-        assert data["recommended_jirapipe_tier"] == "starter"
-        assert data["recommended_jirapipe_monthly_usd"] == 49
+        assert data["estimated_fivetran_monthly_usd"] == 5.0
+        assert data["estimated_alphaserve_yearly_usd"] == 1986
+        assert data["recommended_jirapipe_tier"] == "free"
+        assert data["recommended_jirapipe_monthly_usd"] == 0
 
 
 def test_audit_cli_small_instance_shows_zero_free_tiers():
@@ -105,7 +105,7 @@ def test_audit_cli_small_instance_shows_zero_free_tiers():
         )
         assert res.exit_code == 0, res.output
         assert "Active Jira Users (est.): 8" in res.output
-        assert "$0/mo (Fivetran Free Plan up to 500K MAR)" in res.output
+        assert "$5.00/mo" in res.output
         assert "$0/yr (free on Atlassian Marketplace for 1-10 Jira users)" in res.output
 
 
@@ -157,7 +157,7 @@ def test_audit_cli_large_paginated_users_and_over_500k_mar():
         assert res_json.exit_code == 0, res_json.output
         data = json.loads(res_json.output)
         assert data["active_users_estimate"] == 260
-        assert data["estimated_alphaserve_yearly_usd"] == 7800
+        assert data["estimated_alphaserve_yearly_usd"] == 9000
         assert data["estimated_monthly_mar"] == 500_101
         assert data["estimated_fivetran_monthly_usd"] > 250.0
 
@@ -203,5 +203,5 @@ def test_audit_cli_large_paginated_users_and_over_500k_mar():
             ],
         )
         assert res_text.exit_code == 0, res_text.output
-        assert "(est., scales per changelog update above 500K MAR)" in res_text.output
-        assert "$7,800/yr" in res_text.output
+        assert "paid acct incremental MAR" in res_text.output
+        assert "$9,000/yr" in res_text.output

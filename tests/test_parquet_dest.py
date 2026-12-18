@@ -73,3 +73,51 @@ def test_parquet_idempotent_upsert_and_schema_evolution(tmp_path):
     state_mode = stat.S_IMODE(os.stat(tmp_path / "_jirapipe_state.json").st_mode)
     assert parquet_mode == 0o644
     assert state_mode == 0o644
+
+
+def test_parquet_deferred_compaction_cleans_staging(tmp_path):
+    raw_1 = {
+        "issue": {
+            "id": "1",
+            "key": "ENG-1",
+            "fields": {
+                "created": "2026-12-01T00:00:00Z",
+                "updated": "2026-12-02T00:00:00Z",
+                "project": {"key": "ENG", "name": "Eng"},
+                "issuetype": {"id": "1", "name": "Story", "subtask": False},
+                "status": {"id": "1", "name": "To Do"},
+                "summary": "Batch 1",
+            },
+        },
+        "histories": [],
+        "worklogs": [],
+        "slas": [],
+    }
+    raw_2 = {
+        "issue": {
+            "id": "1",
+            "key": "ENG-1",
+            "fields": {
+                "created": "2026-12-01T00:00:00Z",
+                "updated": "2026-12-03T00:00:00Z",
+                "project": {"key": "ENG", "name": "Eng"},
+                "issuetype": {"id": "1", "name": "Story", "subtask": False},
+                "status": {"id": "2", "name": "Done"},
+                "summary": "Batch 2 Latest",
+            },
+        },
+        "histories": [],
+        "worklogs": [],
+        "slas": [],
+    }
+    dest = ParquetDestination(tmp_path, deferred_compaction=True)
+    dest.write_batch(transform_issue_batch([raw_1], []))
+    assert not (tmp_path / "issues" / "part-00000.parquet").exists()
+    dest.write_batch(transform_issue_batch([raw_2], []))
+    dest.finalize()
+
+    tbl = pq.read_table(tmp_path / "issues" / "part-00000.parquet")
+    rows = tbl.to_pylist()
+    assert len(rows) == 1
+    assert rows[0]["summary"] == "Batch 2 Latest"
+    assert not any(p.name.startswith(".staging_") for p in tmp_path.iterdir())

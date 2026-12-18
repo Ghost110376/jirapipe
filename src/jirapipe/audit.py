@@ -31,27 +31,29 @@ def estimate_alpha_serve_yearly_usd(user_count: int) -> int:
     if user_count <= 10:
         return 0
     if user_count <= 50:
-        return 1440
+        return 1986
     if user_count <= 100:
-        return 2640
+        return 3972
     if user_count <= 250:
-        return 4920
+        return 6930
     if user_count <= 500:
-        return 7800
-    return 10800
+        return 9000
+    return 12000
 
 
 def estimate_fivetran_monthly_usd(estimated_mar: int) -> float:
-    """Estimate Fivetran monthly spend (Free Plan covers up to 500,000 MAR/mo at $0)."""
-    if estimated_mar <= 500_000:
+    """Estimate incremental Fivetran monthly spend on a paid account ($5 min/conn, ~$0.50/1K MAR)."""
+    if estimated_mar <= 0:
         return 0.0
     if estimated_mar <= 5_000_000:
-        return round(estimated_mar * 0.0005, 2)
+        return max(5.0, round(estimated_mar * 0.0005, 2))
     return round(2500.0 + (estimated_mar - 5_000_000) * 0.00035, 2)
 
 
 def recommend_jirapipe_tier(issue_count_30d: int) -> tuple[str, int]:
-    if issue_count_30d <= 50_000:
+    if issue_count_30d <= 1500:
+        return ("free", 0)
+    if issue_count_30d <= 25_000:
         return ("starter", 49)
     if issue_count_30d <= 250_000:
         return ("team", 119)
@@ -120,13 +122,10 @@ def format_audit_report(report: AuditReport, as_json: bool = False) -> str:
     if as_json:
         return json.dumps(asdict(report), indent=2)
     scope = ", ".join(report.projects) if report.projects else "All Accessible Projects"
-    if report.estimated_monthly_mar <= 500_000:
-        fivetran_line = "  Est. Fivetran MAR Spend:  $0/mo (Fivetran Free Plan up to 500K MAR)"
-    else:
-        fivetran_line = (
-            f"  Est. Fivetran MAR Spend:  ~${report.estimated_fivetran_monthly_usd:,.2f}/mo "
-            "(est., scales per changelog update above 500K MAR)"
-        )
+    fivetran_line = (
+        f"  Est. Fivetran Paid Conn.: ~${report.estimated_fivetran_monthly_usd:,.2f}/mo "
+        "(paid acct incremental MAR ~$0.50/1K; $0 only while total acct <500K MAR)"
+    )
 
     if report.active_users_estimate <= 10:
         alphaserve_line = "  Est. Alpha Serve Spend:   $0/yr (free on Atlassian Marketplace for 1-10 Jira users)"
@@ -142,7 +141,7 @@ def format_audit_report(report: AuditReport, as_json: bool = False) -> str:
         )
 
     lines = [
-        "JiraPipe Local Audit (30-Day Activity & Cost Estimate)",
+        "JiraPipe Local MAR & Cost Audit (Trailing 30 Days)",
         f"  Site:                     {report.site_url}",
         f"  Scope:                    {scope}",
         f"  Active Issues (30d):      {report.active_issues_30d:,}",
@@ -153,7 +152,7 @@ def format_audit_report(report: AuditReport, as_json: bool = False) -> str:
         f"  Active Jira Users (est.): {report.active_users_estimate:,}",
         "",
         "Cost Comparison (Zero-Egress Customer-VPC vs. Hosted Connectors):",
-        f"  Est. Monthly Active Rows: {report.estimated_monthly_mar:,} MAR",
+        f"  Est. Monthly Active Rows: {report.estimated_monthly_mar:,} MAR (steady-state; full backfill spikes higher)",
         fivetran_line,
         alphaserve_line,
         f"  JiraPipe Flat VPC Runner: ${report.recommended_jirapipe_monthly_usd}/mo ({report.recommended_jirapipe_tier} tier, $0/MAR, unlimited seats)",

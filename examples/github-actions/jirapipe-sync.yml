@@ -10,15 +10,19 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Run JiraPipe Docker Sync
-        run: |
-          docker run --rm \
-            -e JIRA_SITE_URL="${{ secrets.JIRA_SITE_URL }}" \
-            -e JIRA_EMAIL="${{ secrets.JIRA_EMAIL }}" \
-            -e JIRA_API_TOKEN="${{ secrets.JIRA_API_TOKEN }}" \
-            -e POSTGRES_DSN="${{ secrets.POSTGRES_DSN }}" \
-            -e JIRAPIPE_LICENSE_KEY="${{ secrets.JIRAPIPE_LICENSE_KEY }}" \
-            ghcr.io/theoaklabs/jirapipe:v1 sync \
-              --projects "ENG,SUP" \
-              --dest postgres \
-              --include-jsm-slas
+      - name: Sync Jira & JSM Cloud via JiraPipe
+        uses: theoaklabs/jirapipe@v1
+        with:
+          command: sync
+          site_url: ${{ secrets.JIRA_SITE_URL }}
+          email: ${{ secrets.JIRA_EMAIL }}
+          api_token: ${{ secrets.JIRA_API_TOKEN }}
+          projects: "ENG,SUP"
+          dest: s3
+          s3_uri: ${{ secrets.JIRAPIPE_S3_URI }}
+          include_jsm_slas: "true"
+          license_key: ${{ secrets.JIRAPIPE_LICENSE_KEY }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ vars.AWS_REGION }}

@@ -120,3 +120,33 @@ def test_transient_timeout_and_transport_retry_and_sla_400():
         ) as client:
             with pytest.raises(JiraApiError, match="ReadTimeout"):
                 client.get_fields()
+
+
+def test_scoped_token_cloud_id_bearer_and_jsm_project_filter():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "demo.atlassian.net" and request.url.path == "/_edge/tenant_info":
+            return httpx.Response(200, json={"cloudId": "cloud-abc-123"})
+        if request.url.host == "api.atlassian.com" and request.url.path == "/ex/jira/cloud-abc-123/rest/api/3/myself":
+            assert request.headers["Authorization"] == "Bearer sa-token"
+            return httpx.Response(200, json={"timeZone": "UTC"})
+        if request.url.host == "api.atlassian.com" and request.url.path == "/ex/jira/cloud-abc-123/rest/servicedeskapi/servicedesk":
+            return httpx.Response(200, json={"values": [{"projectKey": "SUP"}], "isLastPage": True})
+        if request.url.host == "api.atlassian.com" and request.url.path == "/ex/jira/cloud-abc-123/rest/servicedeskapi/request/SUP-1/sla":
+            return httpx.Response(200, json={"values": [{"id": "1", "name": "TTF"}], "isLastPage": True})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    with JiraClient(
+        "https://demo.atlassian.net",
+        "",
+        "sa-token",
+        scoped_token=True,
+        auth_mode="bearer",
+        transport=transport,
+    ) as client:
+        assert client.cloud_id == "cloud-abc-123"
+        assert client.get_myself_timezone() == "UTC"
+        assert client.get_jsm_project_keys() == {"SUP"}
+        slas = client.get_jsm_slas_batch(["SUP-1"])
+        assert slas["SUP-1"][0]["name"] == "TTF"
+        assert client.contacted_hosts == {"demo.atlassian.net", "api.atlassian.com"}

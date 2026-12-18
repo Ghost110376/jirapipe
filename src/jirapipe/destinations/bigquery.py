@@ -144,17 +144,41 @@ def _serialize_bq_row(row: dict[str, Any], schema_fields: list[bigquery.SchemaFi
     out: dict[str, Any] = {}
     for sf in schema_fields:
         val = row.get(sf.name)
+        if val is None:
+            out[sf.name] = None
+            continue
         if isinstance(val, datetime):
-            out[sf.name] = val.astimezone(timezone.utc).isoformat()
-        elif val is not None and sf.field_type == "STRING" and not isinstance(val, str):
+            if sf.field_type == "STRING":
+                out[sf.name] = val.astimezone(timezone.utc).isoformat()
+            else:
+                out[sf.name] = val.astimezone(timezone.utc).isoformat()
+        elif sf.field_type == "STRING":
             out[sf.name] = str(val)
+        elif sf.field_type == "FLOAT64":
+            if isinstance(val, bool):
+                out[sf.name] = None
+            else:
+                try:
+                    out[sf.name] = float(val)
+                except (TypeError, ValueError):
+                    out[sf.name] = None
+        elif sf.field_type == "INT64":
+            if isinstance(val, bool):
+                out[sf.name] = int(val)
+            else:
+                try:
+                    out[sf.name] = int(val)
+                except (TypeError, ValueError):
+                    out[sf.name] = None
+        elif sf.field_type == "BOOL":
+            out[sf.name] = bool(val)
         else:
             out[sf.name] = val
     return out
 
 
 class BigQueryDestination:
-    """Idempotent BigQuery destination using staging load + MERGE and schema evolution."""
+    """Idempotent BigQuery destination using SchemaField evolution and single-pass MERGE upserts."""
 
     def __init__(
         self,
@@ -162,6 +186,8 @@ class BigQueryDestination:
         dataset_id: str,
         location: str = "US",
         client: bigquery.Client | None = None,
+        deferred_merge: bool = False,
+        load_chunk_size: int = 5000,
     ) -> None:
         if not BQ_PROJECT_RE.match(project_id):
             raise ValueError(f"Invalid BigQuery project_id '{project_id}'.")
@@ -171,6 +197,11 @@ class BigQueryDestination:
         self.dataset_id = dataset_id
         self.location = location
         self.client = client or bigquery.Client(project=project_id, location=location)
+        self.deferred_merge = deferred_merge
+        self.defers_commit = deferred_merge
+        self.load_chunk_size = max(1, load_chunk_size)
+        self._pending_rows: dict[str, list[dict[str, Any]]] = {}
+        self._pending_customfield_types: dict[str, str] = {}
         self.ensure_schema()
 
     def _table_id(self, table_name: str) -> str:
@@ -262,9 +293,11 @@ class BigQueryDestination:
         staging_tbl = bigquery.Table(staging_id, schema=schema_fields)
         self.client.create_table(staging_tbl, exists_ok=True)
         try:
-            payload = [_serialize_bq_row(r, schema_fields) for r in deduped_rows]
             job_cfg = bigquery.LoadJobConfig(schema=schema_fields)
-            self.client.load_table_from_json(payload, staging_id, job_config=job_cfg).result()
+            for idx in range(0, len(deduped_rows), self.load_chunk_size):
+                chunk = deduped_rows[idx : idx + self.load_chunk_size]
+                payload = [_serialize_bq_row(r, schema_fields) for r in chunk]
+                self.client.load_table_from_json(payload, staging_id, job_config=job_cfg).result()
 
             cols = [sf.name for sf in schema_fields]
             non_pk = [c for c in cols if c != pk]
@@ -283,6 +316,25 @@ class BigQueryDestination:
 
     def write_batch(self, batch: SyncBatch) -> dict[str, int]:
         counts: dict[str, int] = {}
+        if self.deferred_merge:
+            for fid, sql_type in batch.customfield_types.items():
+                prev = self._pending_customfield_types.get(fid)
+                if prev is None or prev == sql_type:
+                    self._pending_customfield_types[fid] = sql_type
+                else:
+                    self._pending_customfield_types[fid] = "TEXT"
+            if batch.issues:
+                self._pending_rows.setdefault("issues", []).extend(batch.issues)
+                counts["issues"] = len(batch.issues)
+            for table_name in BQ_TABLE_SCHEMAS:
+                if table_name == "issues":
+                    continue
+                rows = getattr(batch, table_name, [])
+                if rows:
+                    self._pending_rows.setdefault(table_name, []).extend(rows)
+                    counts[table_name] = len(rows)
+            return counts
+
         issues_schema = self.evolve_customfield_columns(batch.customfield_types)
         if not issues_schema:
             issues_schema = self.client.get_table(self._table_id("issues")).schema
@@ -299,3 +351,27 @@ class BigQueryDestination:
                 counts[table_name] = self._merge_rows(table_name, pk, schema, rows)
 
         return counts
+
+    def finalize(self) -> None:
+        """Execute a single batched staging load and MERGE per entity table."""
+        if not self._pending_rows:
+            return
+        try:
+            issues_schema = self.evolve_customfield_columns(self._pending_customfield_types)
+            if not issues_schema:
+                issues_schema = self.client.get_table(self._table_id("issues")).schema
+
+            issue_rows = self._pending_rows.get("issues", [])
+            if issue_rows:
+                self._merge_rows("issues", "issue_id", list(issues_schema), issue_rows)
+
+            for table_name, (pk, cols) in BQ_TABLE_SCHEMAS.items():
+                if table_name == "issues":
+                    continue
+                rows = self._pending_rows.get(table_name, [])
+                if rows:
+                    schema = [bigquery.SchemaField(name, ftype) for name, ftype in cols]
+                    self._merge_rows(table_name, pk, schema, rows)
+        finally:
+            self._pending_rows.clear()
+            self._pending_customfield_types.clear()

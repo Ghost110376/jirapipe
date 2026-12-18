@@ -1,0 +1,191 @@
+name: "JiraPipe - Jira & JSM Cloud Sync"
+description: "Zero-egress runner syncing Jira & JSM Cloud (with initial field history & SLAs) to Postgres, S3/Parquet, BigQuery, or Snowflake."
+author: "Oak Labs LLC"
+
+branding:
+  icon: "database"
+  color: "blue"
+
+inputs:
+  command:
+    description: "JiraPipe CLI subcommand: audit, sync, or license-info"
+    required: false
+    default: "sync"
+  site_url:
+    description: "Jira Cloud site URL (e.g. https://your-org.atlassian.net)"
+    required: true
+  email:
+    description: "Atlassian account email (for Basic auth)"
+    required: false
+    default: ""
+  api_token:
+    description: "Atlassian API token or service-account bearer token"
+    required: true
+  cloud_id:
+    description: "Optional Atlassian Cloud ID for scoped token routing"
+    required: false
+    default: ""
+  scoped_token:
+    description: "Route requests via api.atlassian.com/ex/jira/{cloudId}"
+    required: false
+    default: "false"
+  auth_mode:
+    description: "Jira HTTP auth scheme (basic or bearer)"
+    required: false
+    default: "basic"
+  dest:
+    description: "Target destination for sync: parquet, s3, postgres, bigquery, or snowflake"
+    required: false
+    default: "s3"
+  projects:
+    description: "Comma-separated Jira project keys (blank = all accessible)"
+    required: false
+    default: ""
+  jql:
+    description: "Optional JQL filter clause"
+    required: false
+    default: ""
+  since_days:
+    description: "Optional initial lookback window in days (e.g. 14)"
+    required: false
+    default: ""
+  s3_uri:
+    description: "Target S3 URI for --dest s3 (e.g. s3://my-bucket/jirapipe)"
+    required: false
+    default: ""
+  s3_endpoint_url:
+    description: "Optional custom S3 endpoint (Cloudflare R2 or MinIO)"
+    required: false
+    default: ""
+  aws_region:
+    description: "Optional AWS region for --dest s3"
+    required: false
+    default: ""
+  postgres_dsn:
+    description: "PostgreSQL DSN for --dest postgres"
+    required: false
+    default: ""
+  bq_project:
+    description: "GCP project ID for --dest bigquery"
+    required: false
+    default: ""
+  bq_dataset:
+    description: "BigQuery dataset ID"
+    required: false
+    default: "jirapipe"
+  sf_account:
+    description: "Snowflake account identifier"
+    required: false
+    default: ""
+  sf_user:
+    description: "Snowflake username"
+    required: false
+    default: ""
+  sf_database:
+    description: "Snowflake database"
+    required: false
+    default: ""
+  sf_schema:
+    description: "Snowflake schema"
+    required: false
+    default: "PUBLIC"
+  sf_warehouse:
+    description: "Snowflake warehouse"
+    required: false
+    default: ""
+  sf_role:
+    description: "Snowflake role"
+    required: false
+    default: ""
+  license_key:
+    description: "Offline Ed25519 JiraPipe license key (optional for Free Sandbox <= 1,500 issues)"
+    required: false
+    default: ""
+  include_jsm_slas:
+    description: "Extract JSM SLA cycles (true/false)"
+    required: false
+    default: "false"
+  partition_by_project:
+    description: "Partition Parquet/S3 issues by project=<KEY> (true/false)"
+    required: false
+    default: "false"
+  full_refresh:
+    description: "Ignore saved watermark and re-sync from scratch (true/false)"
+    required: false
+    default: "false"
+  log_http_hosts:
+    description: "Emit unique HTTP hosts contacted for zero-egress audit (true/false)"
+    required: false
+    default: "true"
+  image:
+    description: "Container image reference"
+    required: false
+    default: "ghcr.io/theoaklabs/jirapipe:v1"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run JiraPipe container
+      shell: bash
+      env:
+        JIRA_SITE_URL: ${{ inputs.site_url }}
+        JIRA_EMAIL: ${{ inputs.email }}
+        JIRA_API_TOKEN: ${{ inputs.api_token }}
+        JIRA_CLOUD_ID: ${{ inputs.cloud_id }}
+        JIRAPIPE_LICENSE_KEY: ${{ inputs.license_key }}
+        JIRAPIPE_S3_URI: ${{ inputs.s3_uri }}
+        S3_ENDPOINT_URL: ${{ inputs.s3_endpoint_url }}
+        AWS_REGION: ${{ inputs.aws_region }}
+        POSTGRES_DSN: ${{ inputs.postgres_dsn }}
+        BQ_PROJECT: ${{ inputs.bq_project }}
+        BQ_DATASET: ${{ inputs.bq_dataset }}
+        SNOWFLAKE_ACCOUNT: ${{ inputs.sf_account }}
+        SNOWFLAKE_USER: ${{ inputs.sf_user }}
+        SNOWFLAKE_DATABASE: ${{ inputs.sf_database }}
+        SNOWFLAKE_SCHEMA: ${{ inputs.sf_schema }}
+        SNOWFLAKE_WAREHOUSE: ${{ inputs.sf_warehouse }}
+        SNOWFLAKE_ROLE: ${{ inputs.sf_role }}
+        JP_CMD: ${{ inputs.command }}
+        JP_DEST: ${{ inputs.dest }}
+        JP_PROJECTS: ${{ inputs.projects }}
+        JP_JQL: ${{ inputs.jql }}
+        JP_SINCE_DAYS: ${{ inputs.since_days }}
+        JP_AUTH_MODE: ${{ inputs.auth_mode }}
+        JP_SCOPED: ${{ inputs.scoped_token }}
+        JP_SLAS: ${{ inputs.include_jsm_slas }}
+        JP_PARTITION: ${{ inputs.partition_by_project }}
+        JP_FULL: ${{ inputs.full_refresh }}
+        JP_LOG_HOSTS: ${{ inputs.log_http_hosts }}
+        JP_IMAGE: ${{ inputs.image }}
+      run: |
+        set -euo pipefail
+        ARGS=("${JP_CMD}")
+        if [ -n "${JP_PROJECTS}" ]; then ARGS+=(--projects "${JP_PROJECTS}"); fi
+        if [ -n "${JIRA_CLOUD_ID}" ]; then ARGS+=(--cloud-id "${JIRA_CLOUD_ID}"); fi
+        if [ "${JP_SCOPED}" = "true" ]; then ARGS+=(--scoped-token); fi
+        if [ -n "${JP_AUTH_MODE}" ]; then ARGS+=(--auth-mode "${JP_AUTH_MODE}"); fi
+        if [ "${JP_LOG_HOSTS}" = "true" ]; then ARGS+=(--log-http-hosts); fi
+
+        if [ "${JP_CMD}" = "sync" ]; then
+          ARGS+=(--dest "${JP_DEST}")
+          if [ -n "${JP_JQL}" ]; then ARGS+=(--jql "${JP_JQL}"); fi
+          if [ -n "${JP_SINCE_DAYS}" ]; then ARGS+=(--since-days "${JP_SINCE_DAYS}"); fi
+          if [ "${JP_SLAS}" = "true" ]; then ARGS+=(--include-jsm-slas); fi
+          if [ "${JP_PARTITION}" = "true" ]; then ARGS+=(--partition-by-project); fi
+          if [ "${JP_FULL}" = "true" ]; then ARGS+=(--full-refresh); fi
+          if [ "${JP_DEST}" = "parquet" ]; then
+            mkdir -p "${GITHUB_WORKSPACE:-$PWD}/out"
+            ARGS+=(--output-dir /data/out)
+          fi
+        fi
+
+        docker run --rm \
+          -v "${GITHUB_WORKSPACE:-$PWD}:/data" \
+          -e JIRA_SITE_URL -e JIRA_EMAIL -e JIRA_API_TOKEN -e JIRA_CLOUD_ID \
+          -e JIRAPIPE_LICENSE_KEY -e JIRAPIPE_S3_URI -e S3_ENDPOINT_URL -e AWS_REGION \
+          -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+          -e POSTGRES_DSN -e BQ_PROJECT -e BQ_DATASET -e GOOGLE_APPLICATION_CREDENTIALS \
+          -e SNOWFLAKE_ACCOUNT -e SNOWFLAKE_USER -e SNOWFLAKE_PASSWORD \
+          -e SNOWFLAKE_PRIVATE_KEY_PATH -e SNOWFLAKE_PRIVATE_KEY_PASSPHRASE \
+          -e SNOWFLAKE_DATABASE -e SNOWFLAKE_SCHEMA -e SNOWFLAKE_WAREHOUSE -e SNOWFLAKE_ROLE \
+          "${JP_IMAGE}" "${ARGS[@]}"

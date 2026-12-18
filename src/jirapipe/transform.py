@@ -117,19 +117,15 @@ def normalize_customfield_value(value: Any) -> Any:
     return str(value)
 
 
-def infer_sql_type(schema_type: str | None, value: Any) -> str:
-    """Infer safe Postgres/SQL column type from Jira field schema and sample value."""
-    st = (schema_type or "").lower()
+def infer_sql_type(schema_type: str | None, value: Any = None) -> str:
+    """Infer deterministic Postgres/SQL column type from Jira /rest/api/3/field schema metadata."""
+    st = (schema_type or "").strip().lower()
     if st in {"number", "float"}:
         return "DOUBLE PRECISION"
     if st == "date":
         return "DATE"
     if st == "datetime":
         return "TIMESTAMPTZ"
-    if isinstance(value, bool):
-        return "BOOLEAN"
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return "DOUBLE PRECISION"
     return "TEXT"
 
 

@@ -29,22 +29,30 @@ class LicenseEntitlements:
     jsm_slas: bool
     expires_at: str | None = None
     site: str | None = None
+    allowed_destinations: tuple[str, ...] = ("parquet", "s3", "postgres", "bigquery", "snowflake")
+    days_until_expiry: int | None = None
+
+
+ALL_DESTINATIONS: tuple[str, ...] = ("parquet", "s3", "postgres", "bigquery", "snowflake")
+STARTER_DESTINATIONS: tuple[str, ...] = ("parquet", "s3", "postgres")
 
 
 TIER_MATRIX: dict[str, dict[str, object]] = {
     "free": {
-        "max_issues": 1000,
+        "max_issues": 1500,
         "audit": True,
-        "changelog_history": False,
-        "customfield_ddl": False,
-        "jsm_slas": False,
+        "changelog_history": True,
+        "customfield_ddl": True,
+        "jsm_slas": True,
+        "allowed_destinations": ALL_DESTINATIONS,
     },
     "starter": {
-        "max_issues": 50_000,
+        "max_issues": 25_000,
         "audit": True,
-        "changelog_history": False,
-        "customfield_ddl": False,
-        "jsm_slas": False,
+        "changelog_history": True,
+        "customfield_ddl": True,
+        "jsm_slas": True,
+        "allowed_destinations": STARTER_DESTINATIONS,
     },
     "team": {
         "max_issues": 250_000,
@@ -52,6 +60,7 @@ TIER_MATRIX: dict[str, dict[str, object]] = {
         "changelog_history": True,
         "customfield_ddl": True,
         "jsm_slas": True,
+        "allowed_destinations": ALL_DESTINATIONS,
     },
     "scale": {
         "max_issues": None,
@@ -59,6 +68,7 @@ TIER_MATRIX: dict[str, dict[str, object]] = {
         "changelog_history": True,
         "customfield_ddl": True,
         "jsm_slas": True,
+        "allowed_destinations": ALL_DESTINATIONS,
     },
 }
 
@@ -92,9 +102,11 @@ def verify_license_key(
             org="Free / Community",
             max_issues=free_cfg["max_issues"],  # type: ignore[arg-type]
             audit=True,
-            changelog_history=False,
-            customfield_ddl=False,
-            jsm_slas=False,
+            changelog_history=True,
+            customfield_ddl=True,
+            jsm_slas=True,
+            allowed_destinations=ALL_DESTINATIONS,
+            days_until_expiry=None,
         )
 
     parts = license_key.strip().split(".")
@@ -145,6 +157,7 @@ def verify_license_key(
             )
 
     cfg = TIER_MATRIX[tier]
+    days_left = max(0, int((expires_dt - check_now).total_seconds() // 86400))
     return LicenseEntitlements(
         tier=tier,
         org=str(payload.get("org") or "Licensed Organization"),
@@ -155,4 +168,6 @@ def verify_license_key(
         jsm_slas=bool(cfg["jsm_slas"]),
         expires_at=expires_dt.isoformat(),
         site=licensed_site,
+        allowed_destinations=cfg["allowed_destinations"],  # type: ignore[arg-type]
+        days_until_expiry=days_left,
     )

@@ -9,11 +9,13 @@ from scripts.keygen import init_keys, sign_license
 def test_free_tier_when_no_key():
     ent = verify_license_key(None)
     assert ent.tier == "free"
-    assert ent.max_issues == 1000
+    assert ent.max_issues == 1500
     assert ent.audit is True
-    assert ent.changelog_history is False
-    assert ent.customfield_ddl is False
-    assert ent.jsm_slas is False
+    assert ent.changelog_history is True
+    assert ent.customfield_ddl is True
+    assert ent.jsm_slas is True
+    assert "bigquery" in ent.allowed_destinations
+    assert "snowflake" in ent.allowed_destinations
 
 
 def test_valid_signed_keys_for_starter_team_scale(tmp_path):
@@ -23,8 +25,12 @@ def test_valid_signed_keys_for_starter_team_scale(tmp_path):
     starter_key = sign_license(priv, tier="starter", org="Acme Corp", days=30)
     ent_s = verify_license_key(starter_key, public_key_b64=pub)
     assert ent_s.tier == "starter"
-    assert ent_s.max_issues == 50_000
-    assert ent_s.changelog_history is False
+    assert ent_s.max_issues == 25_000
+    assert ent_s.changelog_history is True
+    assert ent_s.customfield_ddl is True
+    assert ent_s.jsm_slas is True
+    assert ent_s.allowed_destinations == ("parquet", "s3", "postgres")
+    assert ent_s.days_until_expiry is not None and ent_s.days_until_expiry >= 29
 
     team_key = sign_license(priv, tier="team", org="Beta LLC", days=30, site="beta.atlassian.net")
     ent_t = verify_license_key(team_key, public_key_b64=pub, site_url="https://beta.atlassian.net")

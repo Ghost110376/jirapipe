@@ -116,3 +116,19 @@ def test_bigquery_merge_deduplicates_duplicate_pks():
         ("55", "Latest"),
         ("56", "Unique"),
     ]
+
+
+def test_bigquery_deferred_merge_runs_once_in_finalize():
+    fake = FakeBQClient()
+    dest = BigQueryDestination(
+        project_id="my-gcp",
+        dataset_id="jirapipe",
+        client=fake,  # type: ignore[arg-type]
+        deferred_merge=True,
+    )
+    dest.write_batch(SyncBatch(issues=[{"issue_id": "1", "issue_key": "ENG-1", "summary": "First"}]))
+    dest.write_batch(SyncBatch(issues=[{"issue_id": "1", "issue_key": "ENG-1", "summary": "Final"}]))
+    assert fake.queries == []
+    dest.finalize()
+    merges = [q for q in fake.queries if "MERGE `my-gcp.jirapipe.issues`" in q]
+    assert len(merges) == 1
